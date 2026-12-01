@@ -12,8 +12,16 @@ const tunnelStates = {
   connected: ["Подключён", "connected"], stopping: ["Останавливается", "stopping"],
   error: ["Ошибка", "failed"]
 };
+const policyStates = {
+  disabled: "Политика не создана.",
+  enabled: "Политика включена.",
+  degraded: "Политика создана, но службе требуется восстановление.",
+  unavailable: "Модуль политик Keenetic недоступен.",
+  unknown: "Не удалось определить состояние политики."
+};
 const state = {
   session: null, config: null, status: null, busy: false, dirty: false,
+  policy: null, policyBusy: false,
   epoch: 0, refreshSequence: 0, timer: null, lastReadOK: false
 };
 let fmt, dateFmt;
@@ -110,6 +118,7 @@ function navigate() {
   }
   document.title = t(page === "monitor" ? "Системный монитор" : "Подключение MQVPN") + " — OpenMPTCProuterKeen";
   closeMenu();
+  if (page === "connection" && state.session?.authenticated && !state.policy && !state.policyBusy) checkPolicy();
 }
 window.addEventListener("hashchange", navigate);
 document.querySelector("nav").addEventListener("click", closeMenu);
@@ -128,6 +137,9 @@ function sessionScreen(session) {
   state.lastReadOK = false;
   state.config = null;
   state.status = null;
+  state.policy = null;
+  state.policyBusy = false;
+  message("policy-error");
   byId("auth-form").reset();
   byId("config-form").reset();
   byId("paths").replaceChildren();
@@ -147,10 +159,10 @@ function sessionScreen(session) {
   document.title = "OpenMPTCProuterKeen";
   authLabels();
   byId("submit-auth").disabled = false;
-  for (const id of ["code-field", "repeat-field", "password-help"]) byId(id).hidden = !setup;
-  byId("setup-code").required = byId("repeat-password").required = setup;
+  for (const id of ["repeat-field", "password-help"]) byId(id).hidden = !setup;
+  byId("repeat-password").required = setup;
   byId("password").autocomplete = setup ? "new-password" : "current-password";
-  (setup ? byId("setup-code") : byId("username")).focus();
+  byId("username").focus();
 }
 
 byId("auth-form").addEventListener("submit", async event => {
@@ -163,8 +175,8 @@ byId("auth-form").addEventListener("submit", async event => {
     error.textContent = t("Имя пользователя может содержать латинские буквы, цифры, точку, дефис и подчёркивание.");
     return byId("username").focus();
   }
-  if (setup && ([...password].length < 12 || [...password].length > 128)) {
-    error.textContent = t("Введите пароль длиной от 12 до 128 символов.");
+  if (setup && ([...password].length < 10 || [...password].length > 128)) {
+    error.textContent = t("Введите пароль длиной от 10 до 128 символов.");
     return byId("password").focus();
   }
   if (setup && password !== byId("repeat-password").value) {
@@ -175,7 +187,7 @@ byId("auth-form").addEventListener("submit", async event => {
   byId("submit-auth").disabled = true;
   try {
     const payload = {username, password};
-    if (setup) payload.setupCode = byId("setup-code").value.trim();
+    if (setup) payload.confirmPassword = byId("repeat-password").value;
     const session = await api(setup ? "setup" : "login", "POST", payload, null);
     sessionScreen(session);
   } catch (failure) { error.textContent = errorText(failure); }
@@ -204,7 +216,43 @@ function controls() {
   byId("stop").disabled = waiting || status?.state === "stopping";
   byId("refresh").disabled = state.busy;
   byId("logout").disabled = state.busy;
+  renderPolicy();
 }
+
+function renderPolicy() {
+  const key = state.policy;
+  const waiting = state.busy || state.policyBusy;
+  byId("policy-state").textContent = t(state.policyBusy ? "Проверка политики…" : (policyStates[key] || "Нет данных"));
+  byId("policy-enable").hidden = key !== "disabled" && key !== "degraded";
+  byId("policy-enable").textContent = t(key === "degraded" ? "Восстановить политику" : "Создать политику");
+  byId("policy-disable").hidden = key !== "enabled" && key !== "degraded";
+  for (const id of ["policy-enable", "policy-disable", "policy-refresh"]) byId(id).disabled = waiting;
+}
+
+async function checkPolicy(change) {
+  if (state.policyBusy || !state.session?.authenticated) return;
+  const epoch = state.epoch;
+  state.policyBusy = true;
+  message("policy-error");
+  renderPolicy();
+  try {
+    const data = change ? await api("policy", "POST", {action: change}) : await api("policy");
+    if (epoch === state.epoch) state.policy = data.state;
+  } catch (failure) {
+    if (epoch !== state.epoch) return;
+    if (failure.httpStatus === 401) {
+      onFailure(failure);
+      return;
+    }
+    if (!change) state.policy = "unknown";
+    message("policy-error", errorText(failure));
+  } finally {
+    if (epoch === state.epoch) { state.policyBusy = false; renderPolicy(); }
+  }
+}
+byId("policy-refresh").addEventListener("click", () => checkPolicy());
+byId("policy-enable").addEventListener("click", () => action(() => checkPolicy("enable")));
+byId("policy-disable").addEventListener("click", () => action(() => checkPolicy("disable")));
 
 function bytes(n) {
   if (!Number.isFinite(n) || n < 0) return "—";

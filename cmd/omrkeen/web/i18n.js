@@ -6,12 +6,9 @@ const panelI18n = (() => {
     "Язык": "Language",
     "Подключение к панели…": "Connecting to the panel…",
     "Вход в панель": "Sign in",
-    "Код первоначальной настройки": "Initial setup code",
-    "Чтобы узнать код, выполните": "To get the code, run",
-    "через SSH на роутере.": "over SSH on your router.",
     "Имя пользователя": "Username",
     "Пароль": "Password",
-    "От 12 до 128 символов.": "Use 12 to 128 characters.",
+    "От 10 до 128 символов.": "Use 10 to 128 characters.",
     "Повторите пароль": "Confirm password",
     "Войти": "Sign in",
     "Меню": "Menu",
@@ -74,7 +71,7 @@ const panelI18n = (() => {
     "Создание учётной записи": "Create an account",
     "Создать учётную запись": "Create account",
     "Имя пользователя может содержать латинские буквы, цифры, точку, дефис и подчёркивание.": "Use letters A–Z, numbers, periods, hyphens or underscores for the username.",
-    "Введите пароль длиной от 12 до 128 символов.": "Enter a password between 12 and 128 characters.",
+    "Введите пароль длиной от 10 до 128 символов.": "Enter a password between 10 and 128 characters.",
     "Введённые пароли различаются.": "The passwords do not match.",
     "Заполните это поле.": "Fill in this field.",
     "Выберите интерфейс из списка.": "Choose an interface from the list.",
@@ -106,7 +103,19 @@ const panelI18n = (() => {
     "Добавьте хотя бы один интернет-канал.": "Add at least one internet uplink.",
     "Каждый интерфейс должен участвовать в соединении один раз.": "Each interface can only be used once.",
     "Параметры подключения сохранены.": "Connection settings saved.",
-    "Повторить": "Retry"
+    "Повторить": "Retry",
+    "Политика Keenetic": "Keenetic policy",
+    "Назначьте политику OpenMPTCProuterKeen нужным клиентам в веб-конфигураторе роутера в разделе «Приоритеты подключений → Применение политик». Если туннель недоступен, эти клиенты будут ждать его восстановления.": "In the router web interface, go to Connection policies → Policy bindings and assign OpenMPTCProuterKeen to the devices you choose. If the tunnel goes down, these devices wait for it to recover.",
+    "Проверить состояние": "Check status",
+    "Проверка политики…": "Checking policy…",
+    "Политика не создана.": "Policy has not been created.",
+    "Политика включена.": "Policy is enabled.",
+    "Политика создана, но службе требуется восстановление.": "The policy exists, but its service needs recovery.",
+    "Не удалось определить состояние политики.": "Policy status is unknown.",
+    "Модуль политик Keenetic недоступен.": "The Keenetic policy helper is unavailable.",
+    "Создать политику": "Create policy",
+    "Восстановить политику": "Restore policy",
+    "Удалить политику": "Remove policy"
   };
   let language;
   try { language = localStorage.getItem("omrkeen-language"); } catch { /* Optional display preference. */ }

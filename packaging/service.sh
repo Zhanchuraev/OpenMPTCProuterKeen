@@ -46,11 +46,26 @@ stop_component() {
  fi
  rm -f "$RUN/$name.pid"
 }
+policy_service() {
+ if test -f "$STATE/policy.owner"; then
+  sh "$BASE/current/policy.sh" "$1"
+ fi
+}
+start_service() {
+ policy_service start
+ start_panel
+ start_socks
+}
+stop_service() {
+ policy_service stop
+ stop_component socks
+ stop_component panel
+}
 case "${1:-}" in
- start) start_panel; start_socks;;
- resume) resume=1; start_panel; start_socks;;
- stop|kill) stop_component socks; stop_component panel;;
- restart) stop_component socks; stop_component panel; start_panel; start_socks;;
+ start) start_service;;
+ resume) resume=1; start_service;;
+ stop|kill) stop_service;;
+ restart) stop_service; start_service;;
  socks-on) touch "$STATE/socks-enabled"; start_socks;;
  socks-off) rm -f "$STATE/socks-enabled"; stop_component socks;;
  check|status) if read_pid; then echo 'running'; else echo 'stopped'; exit 1; fi;;

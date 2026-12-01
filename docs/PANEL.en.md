@@ -12,10 +12,9 @@ A default installation listens on `127.0.0.1:8098` on the router. Run this comma
 ssh -p 222 -o ExitOnForwardFailure=yes -L 127.0.0.1:8098:127.0.0.1:8098 root@192.168.1.1
 ```
 
-1. In the SSH session, run `/opt/sbin/omrkeen setup-code`. Keep the session open.
-2. Open the [panel](http://127.0.0.1:8098/) on the same computer. If local port 8098 is occupied, change the **first** `8098` in the command to `18098`, then open `http://127.0.0.1:18098/`.
-3. Enter the setup code, choose a username and enter the password twice. The username accepts up to 48 Latin letters, digits or `._-`. The password must have 12 to 128 characters.
-4. Select **Create account**. Subsequent sign-ins use your panel username and password.
+1. Keep the SSH session open and open the [panel](http://127.0.0.1:8098/) on the same computer. If local port 8098 is occupied, change the **first** `8098` in the command to `18098`, then open `http://127.0.0.1:18098/`.
+2. Choose a username and enter your password twice. The username accepts 1–48 Latin letters, digits or `._-`. The password accepts 10–128 Unicode characters.
+3. Select **Create account**. Subsequent sign-ins use your panel username and password. If you plan to manage the panel over an overlay network, create the first account using the default loopback listener or the trusted LAN first.
 
 If you set a private router IPv4 address using the installer’s `--listen` option, open the address the installer printed from a computer in that interface’s subnet. The panel checks the client’s source address. Direct access uses HTTP. SSH forwarding encrypts the connection between your computer and the router.
 
@@ -74,12 +73,25 @@ The panel creates a dedicated `omrkeen0` interface. Installation and normal star
 
 For a failover test, use a separate test device. Verify that each ISP can reach your MQVPN server on its own. Enable multiple paths, repeat the request, then briefly disconnect **one** uplink. Keep the router’s management connection available. Compare the path state and the time it takes requests to succeed again. To measure aggregation, benchmark individual uplinks and the combined tunnel against the same server. RTT, loss, UDP restrictions, router CPU and VPS bandwidth affect the result.
 
+## Assign a device to the tunnel
+
+1. Start MQVPN and test internet access through the VPS as described above. To reconnect the saved tunnel each time Entware starts, run `touch /opt/etc/omrkeen/start-saved` over SSH on the router.
+2. In the panel, open **MQVPN connection → Keenetic policy** and select **Create policy**. The SSH equivalent is `sh /opt/lib/omrkeen/current/policy.sh enable`. You choose which devices to assign.
+3. In the router’s web interface, open **Connection policies → Policy bindings**. Note a test client’s previous policy, then move it to the **OpenMPTCProuterKeen** policy. You can also select this policy in the device’s entry on the **Client lists** page. Register the client first if you want to assign it individually. Keep the connection settings created by the command. [Keenetic connection policies](https://support.keenetic.com/racer/kn-4010/en/17892-connection-policies.html)
+4. Open a new IPv4 connection on that device and check the public address. It should match the VPS egress address. Also check that a site loads by domain name. Access to the router’s DNS depends on the Keenetic DNS settings available to that policy. Once this works, assign any other devices you want.
+
+If one path drops, MQVPN uses the remaining available paths. If every path drops, assigned devices wait for the tunnel to recover. To use the regular ISP temporarily, manually restore a device’s previous policy. Version 0.2.0 routes IPv4 internet traffic through the tunnel and blocks direct IPv6 internet access for assigned devices.
+
+Use **Check status** for a fresh reading or run `sh /opt/lib/omrkeen/current/policy.sh status`. If the panel reports that the service needs recovery, choose **Restore policy**. To remove the policy, first reassign all its devices and network segments to their previous policies. Then choose **Remove policy** or run `sh /opt/lib/omrkeen/current/policy.sh disable`. This check also applies to a full package uninstall.
+
+If HTTPS over TCP works but HTTP/3 times out, check the MTU along the path to the client, including the LAN bridge and its tunnel ports. QUIC over IPv4 needs at least 1228 bytes with standard IP and UDP headers. A bridge with an MTU of 1200 can pass short DNS packets and drop larger QUIC replies. [RFC 9000, section 14](https://www.rfc-editor.org/rfc/rfc9000.html#section-14)
+
 ## Recover access
 
-From SSH, stop the panel, reset the administrator account, start the panel and get a new setup code. Stopping the service interrupts the active MQVPN tunnel. It preserves the VPS profile and uplink list. Open the panel and create a new account.
+From SSH, stop the panel, reset the administrator account and start the panel again. Stopping the service interrupts the active MQVPN tunnel. It preserves the VPS profile and uplink list. Open the panel from the trusted LAN or via loopback and create a new account.
 
 ```sh
-/opt/etc/init.d/S96omrkeen stop && /opt/sbin/omrkeen reset-admin && /opt/etc/init.d/S96omrkeen start && /opt/sbin/omrkeen setup-code
+/opt/etc/init.d/S96omrkeen stop && /opt/sbin/omrkeen reset-admin && /opt/etc/init.d/S96omrkeen start
 ```
 
 For TLS verification errors, check the hostname, server certificate, trusted CA and router clock. For authentication errors, compare the shared key with the server’s configuration. If an interface is up but path telemetry stays empty, check UDP reachability to the server IPv4 and port through that particular ISP. A successful visit to an HTTPS website checks a different protocol.

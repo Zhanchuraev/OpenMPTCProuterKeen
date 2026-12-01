@@ -11,11 +11,14 @@ for dir in "$base" "$state" "$run"; do test ! -L "$dir" || exit 1; done
 lock=/opt/var/run/.omrkeen-install-lock
 mkdir "$lock" || { echo 'Another maintenance operation holds the lock.' >&2; exit 1; }
 trap 'rmdir "$lock"' EXIT
+if test -f "$state/policy.owner"; then
+ sh "$base/current/policy.sh" disable
+fi
 "$base/current/service.sh" stop
 # Refuse to remove binaries still running outside this service.
 for link in /proc/[0-9]*/exe; do
  exe=$(readlink "$link" 2>/dev/null) || continue
- case "$exe" in "$base"/releases/*/omrkeen|"$base"/releases/*/mqvpn|"$base"/releases/*/omrkeen-socks)
+ case "$exe" in "$base"/releases/*/omrkeen|"$base"/releases/*/mqvpn|"$base"/releases/*/omrkeen-socks|"$base"/releases/*/omrkeen-policy)
   echo "Stop manually started process ${link%/exe} before removal." >&2; exit 1;;
  esac
 done

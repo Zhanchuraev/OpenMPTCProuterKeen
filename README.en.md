@@ -17,7 +17,7 @@ Hardware testing on a Netcraze Ultra NC-1812 with Linux 4.9 and ARM64 Entware co
 - A system monitor showing tunnel state, per-path RTT, path traffic and overall TUN counters.
 - Russian and English, light and dark themes, mobile layout, an independent panel account, and administrator reset over SSH.
 - TLS verification and shared-key authentication. Leaving the key field empty when editing a profile keeps the stored key.
-- A SOCKS5 helper for individual TCP applications. The panel creates and addresses `omrkeen0`. Sending an entire LAN through it requires a separate routing policy.
+- SOCKS5 for an individual TCP application. To send a device’s internet traffic through the tunnel, enable the optional Keenetic connection policy and assign it to the client in the router’s web interface.
 
 ## Requirements
 
@@ -32,7 +32,7 @@ Hardware testing on a Netcraze Ultra NC-1812 with Linux 4.9 and ARM64 Entware co
 Run this over SSH as root in Entware. The command installs the **client and the panel on the router**. The VPS needs the separate server setup below.
 
 ```sh
-(t=$(mktemp) && trap 'rm -f "$t"' EXIT && curl -qfsSL --retry 3 https://raw.githubusercontent.com/Zhanchuraev/OpenMPTCProuterKeen/v0.1.0/install.sh -o "$t" && sh "$t")
+(t=$(mktemp) && trap 'rm -f "$t"' EXIT && curl -qfsSL --retry 3 https://raw.githubusercontent.com/Zhanchuraev/OpenMPTCProuterKeen/v0.2.0/install.sh -o "$t" && sh "$t")
 ```
 
 The installer checks the release archive’s SHA-256 and starts the panel at `127.0.0.1:8098`. Open the SSH tunnel from your computer, replacing the example router address and SSH port with yours.
@@ -41,12 +41,12 @@ The installer checks the release archive’s SHA-256 and starts the panel at `12
 ssh -p 222 -o ExitOnForwardFailure=yes -L 127.0.0.1:8098:127.0.0.1:8098 root@192.168.1.1
 ```
 
-In that SSH session run `/opt/sbin/omrkeen setup-code`. Keep the session open, open the [panel](http://127.0.0.1:8098/) and create your panel account.
+Keep the SSH session open and open the [panel](http://127.0.0.1:8098/). On first use, choose a username and enter your password twice (10–128 characters). Existing installations keep their account after an update.
 
 For direct access from a trusted LAN, pass the router’s private address using `--listen`. For example, with a router LAN address of `192.168.1.1`, use the installer command below. The private IPv4 listener accepts clients from its own interface subnet. Direct browser access uses HTTP. SSH forwarding encrypts the connection to the router.
 
 ```sh
-(t=$(mktemp) && trap 'rm -f "$t"' EXIT && curl -qfsSL --retry 3 https://raw.githubusercontent.com/Zhanchuraev/OpenMPTCProuterKeen/v0.1.0/install.sh -o "$t" && sh "$t" --listen 192.168.1.1:8098)
+(t=$(mktemp) && trap 'rm -f "$t"' EXIT && curl -qfsSL --retry 3 https://raw.githubusercontent.com/Zhanchuraev/OpenMPTCProuterKeen/v0.2.0/install.sh -o "$t" && sh "$t" --listen 192.168.1.1:8098)
 ```
 
 ## Server setup on Ubuntu or Debian
@@ -109,6 +109,16 @@ The last command displays the access key. Enter it as the panel’s **MQVPN auth
 
 Panel checks include first-time account creation, saving three uplinks, language switching and the mobile layout. The repository includes Go tests and an isolated ARM64 network test. Completed build checks are visible in [GitHub Actions](https://github.com/Zhanchuraev/OpenMPTCProuterKeen/actions). Test your actual VPS reachability, ISP failover and throughput on your installation.
 
+### Device routing policy
+
+After you configure the tunnel, run this command over SSH on the router:
+
+```sh
+sh /opt/lib/omrkeen/current/policy.sh enable
+```
+
+In the Keenetic web interface, open **Connection policies → Policy bindings** and assign the **OpenMPTCProuterKeen** policy to a client. Each device is assigned by its owner. If all paths to the VPS go down, that client’s internet access waits for the tunnel to recover. [Configuration and test procedure](docs/PANEL.en.md#assign-a-device-to-the-tunnel)
+
 ### SOCKS5
 
 For ongoing application access, enable the SOCKS5 helper **on the router**. The service remembers the choice across starts. Local endpoint `127.0.0.1:1089` must be free.
@@ -127,6 +137,8 @@ For a direct test from a trusted LAN, you can start a standalone helper **on the
 
 ## Remove in one command
 
+If you used the connection policy, reassign its devices and network segments to their previous policies in the Keenetic web interface first. The uninstaller stops before shutting down the service if the policy still has bindings.
+
 ```sh
 /opt/sbin/omrkeen-uninstall
 ```
@@ -141,7 +153,7 @@ The panel requires Go 1.24+ and this repository. Packaging uses Python 3.10+. Bu
 go test ./...
 bash engine/build-arm64.sh "$PWD/dist-engine"
 tar -C dist-engine -czf mqvpn-linux-arm64.tar.gz .
-python3 packaging/build-release.py --engine mqvpn-linux-arm64.tar.gz --version v0.1.0 --out dist
+python3 packaging/build-release.py --engine mqvpn-linux-arm64.tar.gz --version v0.2.0 --out dist
 ```
 
 Pinned MQVPN, xquic, BoringSSL, lwIP, libevent and toolchain revisions are listed in the [engine build notes](engine/README.md). The Keenetic adaptation takes the selected interface’s source IPv4 address into account when creating each path. Distribute the panel, font and transport dependency licenses with the package. [Third-party notices](THIRD_PARTY.md)

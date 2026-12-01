@@ -15,7 +15,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
 )
@@ -38,7 +37,7 @@ func listenHost(s string) (string, error) {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: omrkeen serve | validate-listen | setup-code | reset-admin | version")
+		return errors.New("usage: omrkeen serve | validate-listen | reset-admin | version")
 	}
 	if args[0] == "version" || args[0] == "--version" {
 		fmt.Println("OpenMPTCProuterKeen", version)
@@ -62,22 +61,6 @@ func run(args []string) error {
 	if err := privateDir(*dir); err != nil {
 		return err
 	}
-	if args[0] == "setup-code" {
-		if _, err := os.Stat(filepath.Join(*dir, "account.json")); err == nil {
-			return errors.New("учётная запись уже настроена")
-		} else if !absent(err) {
-			return err
-		}
-		b, err := os.ReadFile(filepath.Join(*dir, "setup-code"))
-		if absent(err) {
-			return errors.New("сначала запустите службу панели")
-		}
-		if err != nil {
-			return err
-		}
-		fmt.Println(strings.TrimSpace(string(b)))
-		return nil
-	}
 	if args[0] != "serve" && args[0] != "reset-admin" {
 		return errors.New("unknown command")
 	}
@@ -92,7 +75,7 @@ func run(args []string) error {
 				return err
 			}
 		}
-		fmt.Println("Учётная запись сброшена. Запустите панель и выполните omrkeen setup-code.")
+		fmt.Println("Account reset. Start the panel and create a new account. / Учётная запись сброшена. Запустите панель и создайте новую учётную запись.")
 		return nil
 	}
 	if !filepath.IsAbs(*enginePath) {

@@ -16,7 +16,7 @@ func managementHandler(host string, next http.Handler) (http.Handler, error) {
 		return nil, err
 	}
 	if !addr.Is4() || !addr.IsPrivate() {
-		return next, nil
+		return restrictManagement(netip.Prefix{}, next), nil
 	}
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
@@ -27,14 +27,23 @@ func managementHandler(host string, next http.Handler) (http.Handler, error) {
 		if err != nil || p.Addr() != addr {
 			continue
 		}
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		return restrictManagement(p.Masked(), next), nil
+	}
+	return nil, fmt.Errorf("panel listener %s has no local subnet", host)
+}
+
+func restrictManagement(lan netip.Prefix, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// First ownership is granted only over loopback or the selected LAN.
+		// Overlay management keeps its usual ACL once an account exists.
+		if lan.IsValid() || r.URL.Path == "/api/setup" {
 			peer, err := netip.ParseAddrPort(r.RemoteAddr)
-			if err != nil || !(peer.Addr().IsLoopback() || p.Contains(peer.Addr().Unmap())) {
+			source := peer.Addr().Unmap()
+			if err != nil || !(source.IsLoopback() || lan.Contains(source)) {
 				http.Error(w, "Forbidden", http.StatusForbidden)
 				return
 			}
-			next.ServeHTTP(w, r)
-		}), nil
-	}
-	return nil, fmt.Errorf("panel listener %s has no local subnet", host)
+		}
+		next.ServeHTTP(w, r)
+	})
 }

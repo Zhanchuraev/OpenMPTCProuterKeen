@@ -14,6 +14,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSET = "OpenMPTCProuterKeen-linux-arm64.tar.gz"
+SCRIPTS = ("service.sh", "uninstall.sh", "policy.sh")
+GO_TOOLS = ("omrkeen", "omrkeen-socks", "omrkeen-policy")
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -57,12 +59,13 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         extract_engine(args.engine, tmp)
-        for cmd in ("omrkeen", "omrkeen-socks"):
+        for cmd in GO_TOOLS:
             flags = "-s -w" + (" -X main.version=" + args.version[1:] if cmd == "omrkeen" else "")
             subprocess.run(["go","build","-buildvcs=false","-trimpath","-ldflags",flags,
                             "-o",str(tmp/cmd),"./cmd/"+cmd], cwd=ROOT, env=env, check=True)
-        for name in ("service.sh", "uninstall.sh"):
-            shutil.copyfile(ROOT/"packaging"/name, tmp/name)
+        for name in SCRIPTS:
+            data = (ROOT / "packaging" / name).read_bytes().replace(b"\r\n", b"\n")
+            (tmp / name).write_bytes(data)
         for name in ("LICENSE", "THIRD_PARTY.md"):
             shutil.copyfile(ROOT/name, tmp/name)
         shutil.copyfile(ROOT/"cmd/omrkeen/web/fonts/OFL.txt",tmp/"licenses/Roboto-OFL.txt")
@@ -74,7 +77,7 @@ def main():
                             continue
                         entry = tarfile.TarInfo(path.relative_to(tmp).as_posix())
                         data = path.read_bytes()
-                        entry.mode = 0o755 if entry.name in ("mqvpn","omrkeen","omrkeen-socks","uninstall.sh","service.sh") else 0o644
+                        entry.mode = 0o755 if entry.name in ("mqvpn", *GO_TOOLS, *SCRIPTS) else 0o644
                         entry.size = len(data)
                         out.addfile(entry,io.BytesIO(data))
     (args.out/"SHA256SUMS").write_bytes((digest(args.out/ASSET)+"  "+ASSET+"\n").encode())

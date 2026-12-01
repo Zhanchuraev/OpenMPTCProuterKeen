@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,10 +143,27 @@ func TestAuthenticationAndOrigin(t *testing.T) {
 	if w := call("GET", "/api/config", "", "", "", ""); w.Code != 401 || !strings.Contains(w.Body.String(), "Sign in") {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w := call("POST", "/api/setup", `{"username":"admin","password":"testing-password","setupCode":"wrong"}`, "", "", ""); w.Code != 401 {
-		t.Fatal(w.Code)
+	if w := call("GET", "/api/policy", "", "", "", ""); w.Code != http.StatusUnauthorized {
+		t.Fatal("unauthenticated policy status", w.Code)
 	}
-	body := fmt.Sprintf(`{"username":"operator","password":"testing-password","setupCode":%q}`, a.code)
+	password := strings.Repeat("🟢", 10)
+	setupBody := func(pw, confirm string) string {
+		return fmt.Sprintf(`{"username":"operator","password":%q,"confirmPassword":%q}`, pw, confirm)
+	}
+	for _, invalid := range []string{
+		setupBody(password, ""),
+		setupBody(password, password+"x"),
+		setupBody(strings.Repeat("🟢", 9), strings.Repeat("🟢", 9)),
+		setupBody(strings.Repeat("й", 129), strings.Repeat("й", 129)),
+	} {
+		if w := call("POST", "/api/setup", invalid, "", "", ""); w.Code != 400 {
+			t.Fatal("invalid credentials accepted", w.Code)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "setup-code")); !os.IsNotExist(err) {
+		t.Fatal("new installation created a legacy setup code")
+	}
+	body := setupBody(password, password)
 	w := call("POST", "/api/setup", body, "", "", "http://malicious.test")
 	if w.Code != 403 {
 		t.Fatal(w.Code)
@@ -169,11 +187,14 @@ func TestAuthenticationAndOrigin(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &view); err != nil || !view.Authenticated || view.CSRF == "" {
 		t.Fatal(w.Body.String(), err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "setup-code")); !os.IsNotExist(err) {
-		t.Fatal("setup code not consumed")
+	if w := call("POST", "/api/policy", `{"action":"enable"}`, cookie, "", ""); w.Code != http.StatusForbidden {
+		t.Fatal("policy change without CSRF", w.Code)
+	}
+	if w := call("POST", "/api/policy", `{"action":"disable"}`, cookie, view.CSRF, "http://elsewhere.test"); w.Code != http.StatusForbidden {
+		t.Fatal("cross-origin policy change", w.Code)
 	}
 	d, _ := os.ReadFile(filepath.Join(dir, "account.json"))
-	if strings.Contains(string(d), "testing-password") {
+	if strings.Contains(string(d), password) {
 		t.Fatal("plaintext password stored")
 	}
 	if w := call("POST", "/api/setup", body, "", "", ""); w.Code != 409 {
@@ -197,7 +218,11 @@ func TestAuthenticationAndOrigin(t *testing.T) {
 	if w := call("GET", "/api/status", "", cookie, "", ""); w.Code != 401 {
 		t.Fatal("old session still valid")
 	}
-	if w := call("POST", "/api/login", `{"username":"operator","password":"testing-password"}`, "", "", ""); w.Code != 200 {
+	login := fmt.Sprintf(`{"username":"operator","password":%q}`, password)
+	if w := call("POST", "/api/login", strings.Replace(login, "operator", "stranger", 1), "", "", ""); w.Code != 401 {
+		t.Fatal("wrong username accepted", w.Code)
+	}
+	if w := call("POST", "/api/login", login, "", "", ""); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
 	r := httptest.NewRequest("GET", "http://rebound.example/api/session", nil)
@@ -206,8 +231,58 @@ func TestAuthenticationAndOrigin(t *testing.T) {
 	if rec.Code != 403 {
 		t.Fatal("foreign host accepted")
 	}
+	if err := os.WriteFile(filepath.Join(dir, "setup-code"), []byte("legacy"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	a2, err := newAuth(dir)
-	if err != nil || a2.admin == nil || a2.code != "" {
+	if err != nil || a2.admin == nil {
 		t.Fatal("account failed to reload", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "setup-code")); !os.IsNotExist(err) {
+		t.Fatal("legacy setup code left after migration")
+	}
+	if _, _, status, err := a2.signIn(credentials{Username: "operator", Password: password}, false, "local"); err != nil || status != 200 {
+		t.Fatal("existing account failed after migration", status, err)
+	}
+	if err := run([]string{"reset-admin", "-state", dir}); err != nil {
+		t.Fatal(err)
+	}
+	a3, err := newAuth(dir)
+	if err != nil || a3.admin != nil {
+		t.Fatal("account reset did not return to first setup", err)
+	}
+	long := strings.Repeat("🟢", 128)
+	if _, _, status, err := a3.signIn(credentials{Username: "second", Password: long, ConfirmPassword: long}, true, "local"); err != nil || status != 200 {
+		t.Fatal("could not create new account after reset", status, err)
+	}
+}
+
+func TestManagementScope(t *testing.T) {
+	lan := netip.MustParsePrefix("192.168.10.0/24")
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	for _, tc := range []struct {
+		name, remote, path string
+		prefix             netip.Prefix
+		want               int
+	}{
+		{"LAN client setup", "192.168.10.4:4000", "/api/setup", lan, 204},
+		{"other subnet setup", "192.168.11.4:4000", "/api/setup", lan, 403},
+		{"other subnet login", "192.168.11.4:4000", "/api/login", lan, 403},
+		{"loopback setup", "[::1]:4000", "/api/setup", netip.Prefix{}, 204},
+		{"overlay setup", "100.64.0.2:4000", "/api/setup", netip.Prefix{}, 403},
+		{"overlay login", "100.64.0.2:4000", "/api/login", netip.Prefix{}, 204},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("POST", tc.path, nil)
+			r.RemoteAddr = tc.remote
+			r.Header.Set("X-Forwarded-For", "127.0.0.1")
+			rec := httptest.NewRecorder()
+			restrictManagement(tc.prefix, next).ServeHTTP(rec, r)
+			if rec.Code != tc.want {
+				t.Fatal(rec.Code)
+			}
+		})
 	}
 }

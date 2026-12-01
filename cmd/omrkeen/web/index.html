@@ -31,11 +31,8 @@
       <div class="langs" role="group" aria-label="Язык"><button type="button" lang="ru" data-lang="ru" aria-label="Русский">RU</button><button type="button" lang="en" data-lang="en" aria-label="English">EN</button></div>
       <div class="brand"><svg class="icon"><use href="#i-network"/></svg><b>OpenMPTCProuter</b><span>Keen</span></div>
       <h1 id="auth-title">Вход в панель</h1>
-      <label id="code-field" class="field" hidden><span>Код первоначальной настройки</span>
-        <input id="setup-code" type="password" maxlength="256" autocomplete="off" spellcheck="false">
-        <small>Чтобы узнать код, выполните <code>omrkeen setup-code</code> через SSH на роутере.</small></label>
       <label class="field"><span>Имя пользователя</span><input id="username" autocomplete="username" required maxlength="48" autocapitalize="none" spellcheck="false"></label>
-      <label class="field"><span>Пароль</span><input id="password" type="password" required autocomplete="current-password" maxlength="256"><small id="password-help" hidden>От 12 до 128 символов.</small></label>
+      <label class="field"><span>Пароль</span><input id="password" type="password" required autocomplete="current-password" maxlength="256"><small id="password-help" hidden>От 10 до 128 символов.</small></label>
       <label id="repeat-field" class="field" hidden><span>Повторите пароль</span><input id="repeat-password" type="password" maxlength="256" autocomplete="new-password"></label>
       <p id="auth-error" class="error" role="alert"></p>
       <button id="submit-auth" type="submit" class="primary">Войти</button>
@@ -113,6 +110,15 @@
             <button id="save" type="submit" class="primary">Сохранить параметры</button>
           </fieldset>
         </form>
+        <section aria-labelledby="policy-title">
+          <div class="section-head"><h2 id="policy-title">Политика Keenetic</h2>
+            <button id="policy-refresh" type="button"><svg class="icon"><use href="#i-reload"/></svg>Проверить состояние</button></div>
+          <p id="policy-state" role="status"></p>
+          <p class="hint">Назначьте политику OpenMPTCProuterKeen нужным клиентам в веб-конфигураторе роутера в разделе «Приоритеты подключений → Применение политик». Если туннель недоступен, эти клиенты будут ждать его восстановления.</p>
+          <p id="policy-error" class="error" role="alert" hidden></p>
+          <button id="policy-enable" type="button" class="primary" hidden>Создать политику</button>
+          <button id="policy-disable" type="button" hidden>Удалить политику</button>
+        </section>
       </article>
     </main>
   </div>

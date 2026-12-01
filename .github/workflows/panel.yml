@@ -17,7 +17,7 @@ jobs:
         run: |
           for f in install.sh packaging/*.sh; do dash -n "$f"; done
           python3 -m py_compile packaging/build-release.py
-      - name: Build both router tools
+      - name: Build router tools
         env:
           GOOS: linux
           GOARCH: arm64
@@ -25,3 +25,4 @@ jobs:
         run: |
           go build -buildvcs=false -trimpath -o "$RUNNER_TEMP/omrkeen" ./cmd/omrkeen
           go build -buildvcs=false -trimpath -o "$RUNNER_TEMP/omrkeen-socks" ./cmd/omrkeen-socks
+          go build -buildvcs=false -trimpath -o "$RUNNER_TEMP/omrkeen-policy" ./cmd/omrkeen-policy

@@ -3,7 +3,7 @@
 set -eu
 PATH=/opt/bin:/opt/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
-version=v0.1.0
+version=v0.2.0
 repo=https://github.com/Zhanchuraev/OpenMPTCProuterKeen
 asset=OpenMPTCProuterKeen-linux-arm64.tar.gz
 base=/opt/lib/omrkeen
@@ -25,7 +25,7 @@ curl -qfSL --retry 3 "$repo/releases/download/$version/SHA256SUMS" -o "$tmp/sums
 (cd "$tmp"; awk -v file="$asset" '$2 == file {print}' sums > check; test "$(wc -l < check)" -eq 1; sha256sum -c check)
 mkdir "$tmp/pkg"
 tar -xzf "$tmp/$asset" -C "$tmp/pkg"
-for f in mqvpn omrkeen omrkeen-socks uninstall.sh service.sh; do test -f "$tmp/pkg/$f" && test ! -L "$tmp/pkg/$f" || exit 1; chmod 755 "$tmp/pkg/$f"; done
+for f in mqvpn omrkeen omrkeen-socks omrkeen-policy uninstall.sh service.sh policy.sh; do test -f "$tmp/pkg/$f" && test ! -L "$tmp/pkg/$f" || exit 1; chmod 755 "$tmp/pkg/$f"; done
 "$tmp/pkg/omrkeen" version
 "$tmp/pkg/mqvpn" --version
 if test -n "$listen"; then "$tmp/pkg/omrkeen" validate-listen -listen "$listen"; fi
@@ -47,6 +47,7 @@ mkdir -p "$base/releases" "$state" /opt/etc/init.d /opt/sbin
 touch "$base/.omrkeen-managed" "$state/.omrkeen-managed"
 release="$base/releases/$version"
 if test "$old" = "$release" && { test -z "$listen" || test "$(cat "$state/listen")" = "$listen"; } && "$init" status >/dev/null; then
+ if test -f "$state/policy.owner"; then sh "$base/current/policy.sh" start; fi
  echo "Already installed / Уже установлено: $version"
  exit 0
 fi
@@ -63,8 +64,8 @@ if test -n "$old" && "$base/current/service.sh" status >/dev/null; then
  for link in /proc/[0-9]*/exe; do
   if test "$(readlink "$link" 2>/dev/null || :)" = "$old/mqvpn"; then action=resume; break; fi
  done
- "$base/current/service.sh" stop
 fi
+if test -n "$old"; then "$base/current/service.sh" stop; fi
 if test -n "$listen"; then printf '%s\n' "$listen" >"$state/listen"; elif ! test -f "$state/listen"; then printf '%s\n' 127.0.0.1:8098 >"$state/listen"; fi
 # Use direct symlinks with one level of indirection through current.
 rm -f "$base/current"
@@ -85,4 +86,7 @@ if ! "$init" "$action"; then
  exit 1
 fi
 echo "Panel / Панель: http://$(cat "$state/listen")/"
-echo 'First login / Первый вход: /opt/sbin/omrkeen setup-code'
+if test ! -f "$state/account.json"; then
+ echo 'Open the panel, choose a username and enter your password twice (10–128 characters).'
+ echo 'Откройте панель, выберите имя пользователя и дважды введите пароль (10–128 символов).'
+fi

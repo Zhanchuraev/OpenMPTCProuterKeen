@@ -42,6 +42,7 @@ func sessionView(need, ok bool, s session) map[string]any {
 
 func apiHandler(host string, files fs.FS, e *Engine, a *auth) http.Handler {
 	mux := http.NewServeMux()
+	registerPolicy(mux, runPolicyCommand)
 	mux.HandleFunc("GET /api/session", func(w http.ResponseWriter, r *http.Request) {
 		need, s, ok := a.get(r)
 		result(w, 200, sessionView(need, ok, s))

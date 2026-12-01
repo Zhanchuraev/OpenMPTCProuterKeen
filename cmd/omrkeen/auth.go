@@ -26,9 +26,9 @@ type account struct {
 	Salt, Hash []byte
 }
 type credentials struct {
-	Username  string `json:"username"`
-	Password  string `json:"password"`
-	SetupCode string `json:"setupCode"`
+	Username        string `json:"username"`
+	Password        string `json:"password"`
+	ConfirmPassword string `json:"confirmPassword"`
 }
 type session struct {
 	CSRF  string
@@ -38,7 +38,6 @@ type auth struct {
 	mu       sync.Mutex
 	dir      string
 	admin    *account
-	code     string
 	sessions map[string]session
 	failures map[string]attempts
 	hashSlot chan struct{}
@@ -49,6 +48,10 @@ type attempts struct {
 }
 
 func newAuth(dir string) (*auth, error) {
+	// Earlier versions generated a bootstrap secret. Discard it on upgrade.
+	if err := os.Remove(filepath.Join(dir, "setup-code")); err != nil && !absent(err) {
+		return nil, err
+	}
 	a := &auth{dir: dir, sessions: map[string]session{}, failures: map[string]attempts{}, hashSlot: make(chan struct{}, 1)}
 	var user account
 	err := readJSON(filepath.Join(dir, "account.json"), &user)
@@ -61,21 +64,6 @@ func newAuth(dir string) (*auth, error) {
 	}
 	if !absent(err) {
 		return nil, err
-	}
-	path := filepath.Join(dir, "setup-code")
-	code, err := os.ReadFile(path)
-	if absent(err) {
-		a.code = rand.Text()
-		if err = writePrivate(path, []byte(a.code)); err != nil {
-			return nil, err
-		}
-	} else if err != nil {
-		return nil, err
-	} else {
-		if len(code) < 24 || len(code) > 128 {
-			return nil, errors.New("invalid setup code file")
-		}
-		a.code = string(code)
 	}
 	return a, nil
 }
@@ -120,7 +108,7 @@ func (a *auth) signIn(creds credentials, isSetup bool, ip string) (string, sessi
 		a.mu.Unlock()
 		return "", session{}, 429, errors.New("Слишком много попыток. Повторите через минуту.")
 	}
-	adm, code := a.admin, a.code
+	adm := a.admin
 	a.mu.Unlock()
 	if isSetup && adm != nil {
 		return "", session{}, 409, errors.New("Учётная запись уже создана.")
@@ -138,16 +126,17 @@ func (a *auth) signIn(creds credentials, isSetup bool, ip string) (string, sessi
 		a.mu.Unlock()
 		return "", session{}, 401, errors.New("Проверьте данные для входа.")
 	}
-	if isSetup && subtle.ConstantTimeCompare([]byte(code), []byte(creds.SetupCode)) != 1 {
-		return fail()
-	}
-	if !loginName.MatchString(creds.Username) || utf8.RuneCountInString(creds.Password) < 12 || utf8.RuneCountInString(creds.Password) > 128 {
+	length := utf8.RuneCountInString(creds.Password)
+	if !loginName.MatchString(creds.Username) || length < 10 || length > 128 {
 		if isSetup {
-			return "", session{}, 400, errors.New("Логин: от 1 до 48 знаков A–Z, a–z, 0–9, точки, дефиса или подчёркивания. Пароль: от 12 до 128 символов.")
+			return "", session{}, 400, errors.New("Логин: от 1 до 48 знаков A–Z, a–z, 0–9, точки, дефиса или подчёркивания. Пароль: от 10 до 128 символов.")
 		}
 		return fail()
 	}
 	if isSetup {
+		if creds.Password != creds.ConfirmPassword {
+			return "", session{}, 400, errors.New("Введённые пароли различаются.")
+		}
 		salt := make([]byte, 16)
 		_, _ = rand.Read(salt)
 		adm = &account{creds.Username, salt, derive(creds.Password, salt)}
@@ -164,8 +153,6 @@ func (a *auth) signIn(creds credentials, isSetup bool, ip string) (string, sessi
 	defer a.mu.Unlock()
 	if isSetup {
 		a.admin = adm
-		a.code = ""
-		_ = os.Remove(filepath.Join(a.dir, "setup-code"))
 	}
 	delete(a.failures, ip)
 	for id, v := range a.sessions {
