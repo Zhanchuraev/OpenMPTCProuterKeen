@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#1b2434">
+  <title>OpenMPTCProuterKeen</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/i18n.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-network" viewBox="0 0 24 24"><path d="M3 5h4l5 7h8M3 12h5m-5 7h4l3-4"/><circle cx="20" cy="12" r="1.5"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="1.5"/><path d="M8 21h8m-4-4v4M5 11h3l2-4 3 6 2-3h4"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+    <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M9 4H4v16h5m5-12 4 4-4 4m-6-4h11"/></symbol>
+    <symbol id="i-reload" viewBox="0 0 24 24"><path d="M20 5v6h-6m6 0a8 8 0 1 0-1.6 6.4"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></symbol>
+    <symbol id="i-path" viewBox="0 0 24 24"><path d="M4 13V6h16v7l-4 5H8zM8 7v4m4-4v4m4-4v4"/></symbol>
+  </svg>
+  <div id="loading" class="loading" role="status">Подключение к панели…</div>
+  <noscript>Для управления подключением включите JavaScript в браузере. Enable JavaScript to manage the connection.</noscript>
+  <section id="auth" class="auth" hidden aria-labelledby="auth-title">
+    <form id="auth-form" class="auth-form">
+      <div class="langs" role="group" aria-label="Язык"><button type="button" lang="ru" data-lang="ru" aria-label="Русский">RU</button><button type="button" lang="en" data-lang="en" aria-label="English">EN</button></div>
+      <div class="brand"><svg class="icon"><use href="#i-network"/></svg><b>OpenMPTCProuter</b><span>Keen</span></div>
+      <h1 id="auth-title">Вход в панель</h1>
+      <label id="code-field" class="field" hidden><span>Код первоначальной настройки</span>
+        <input id="setup-code" type="password" maxlength="256" autocomplete="off" spellcheck="false">
+        <small>Чтобы узнать код, выполните <code>omrkeen setup-code</code> через SSH на роутере.</small></label>
+      <label class="field"><span>Имя пользователя</span><input id="username" autocomplete="username" required maxlength="48" autocapitalize="none" spellcheck="false"></label>
+      <label class="field"><span>Пароль</span><input id="password" type="password" required autocomplete="current-password" maxlength="256"><small id="password-help" hidden>От 12 до 128 символов.</small></label>
+      <label id="repeat-field" class="field" hidden><span>Повторите пароль</span><input id="repeat-password" type="password" maxlength="256" autocomplete="new-password"></label>
+      <p id="auth-error" class="error" role="alert"></p>
+      <button id="submit-auth" type="submit" class="primary">Войти</button>
+    </form>
+  </section>
+  <div id="app" hidden>
+    <header>
+      <button id="menu-button" class="icon-button mobile" type="button" aria-label="Меню" aria-expanded="false" aria-controls="sidebar"><svg class="icon"><use href="#i-menu"/></svg></button>
+      <a class="brand" href="#monitor" aria-label="OpenMPTCProuterKeen, системный монитор"><b>OpenMPTCProuter</b><span>Keen</span></a>
+      <div class="header-actions">
+        <span id="header-state" class="header-state"><i class="dot"></i><span>Загрузка</span></span>
+        <div class="langs" role="group" aria-label="Язык"><button type="button" lang="ru" data-lang="ru" aria-label="Русский">RU</button><button type="button" lang="en" data-lang="en" aria-label="English">EN</button></div>
+        <button id="theme" type="button" class="icon-button" aria-label="Переключить тему" title="Переключить тему"><svg class="icon"><use href="#i-theme"/></svg></button>
+        <button id="logout" type="button" class="icon-button" aria-label="Выйти" title="Выйти"><svg class="icon"><use href="#i-out"/></svg></button>
+      </div>
+    </header>
+    <button id="backdrop" type="button" aria-label="Закрыть меню" hidden></button>
+    <aside id="sidebar">
+      <nav aria-label="Разделы панели">
+        <div class="nav-group"><svg class="icon"><use href="#i-monitor"/></svg>Статус</div>
+        <a href="#monitor" aria-current="page">Системный монитор</a>
+        <div class="nav-group"><svg class="icon"><use href="#i-globe"/></svg>Интернет</div>
+        <a href="#connection">Подключение MQVPN</a>
+      </nav>
+    </aside>
+    <main>
+      <p id="error" class="message error" role="alert" hidden></p>
+      <p id="notice" class="message" role="status" hidden></p>
+      <article id="monitor" aria-labelledby="monitor-title">
+        <div class="page-head"><div><h1 id="monitor-title">Системный монитор</h1><p>Состояние туннеля и интернет-каналов роутера.</p></div>
+          <button id="refresh" type="button"><svg class="icon"><use href="#i-reload"/></svg>Обновить</button></div>
+        <section class="summary" aria-labelledby="tunnel-title">
+          <div class="summary-heading"><div class="summary-symbol"><svg class="icon"><use href="#i-network"/></svg></div>
+            <div><h2 id="tunnel-title">Туннель MQVPN</h2><span id="tunnel-state" class="state"><i class="dot"></i><span>Загрузка</span></span></div>
+            <button id="start" type="button" class="primary" disabled><svg class="icon"><use href="#i-play"/></svg>Запустить</button>
+            <button id="stop" type="button" hidden><svg class="icon"><use href="#i-stop"/></svg>Остановить</button>
+          </div>
+          <dl class="facts">
+            <div><dt>Адрес сервера</dt><dd id="fact-server">—</dd></div>
+            <div><dt>Режим каналов</dt><dd id="fact-mode">—</dd></div>
+            <div><dt>Время запуска</dt><dd id="fact-since">—</dd></div>
+          </dl>
+          <dl id="traffic" class="traffic" hidden><div><dt>Получено</dt><dd id="rx">—</dd></div><div><dt>Отправлено</dt><dd id="tx">—</dd></div></dl>
+          <p id="engine-hint" class="hint" hidden></p>
+          <p id="last-error" class="error" hidden></p>
+        </section>
+        <section aria-labelledby="channels-title">
+          <div class="section-head"><h2 id="channels-title">Интернет-каналы</h2><a href="#connection">Настроить</a></div>
+          <div class="table-wrap"><table><thead><tr><th>Канал</th><th>Интерфейс</th><th>Путь MQVPN</th><th>RTT</th><th>Трафик</th></tr></thead><tbody id="channels"></tbody></table></div>
+          <p id="empty" class="hint" hidden>Выберите интерфейсы провайдеров в настройках подключения.</p>
+        </section>
+      </article>
+      <article id="connection" aria-labelledby="connection-title" hidden>
+        <div class="page-head"><div><h1 id="connection-title">Подключение MQVPN</h1><p>Настройте сервер и выберите интерфейсы провайдеров для туннеля.</p></div></div>
+        <p id="lock-hint" class="hint" hidden>Для изменения параметров остановите туннель в системном мониторе.</p>
+        <form id="config-form">
+          <fieldset id="config-fields">
+            <section><h2>Сервер</h2>
+              <div class="field-grid">
+                <label class="field"><span>Адрес сервера и порт UDP</span><input id="server" type="text" required maxlength="21" placeholder="203.0.113.1:4433" autocomplete="off" spellcheck="false" inputmode="url"></label>
+                <label class="field"><span>Имя сервера TLS</span><input id="server-name" type="text" required maxlength="253" placeholder="vpn.example.org" autocomplete="off" spellcheck="false" autocapitalize="none"><small>Домен, указанный в сертификате сервера.</small></label>
+              </div>
+              <label class="field key-field"><span>Ключ MQVPN</span><input id="auth-key" type="password" autocomplete="new-password" maxlength="255" spellcheck="false"><small id="key-hint"></small></label>
+              <details id="cert-options"><summary>Доверенный сертификат</summary>
+                <label class="field cert-field"><span>Сертификат сервера или CA (PEM)</span>
+                  <textarea id="certificate" rows="4" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+                  <small>Если поле пустое, используются системные корневые сертификаты Entware.</small></label></details>
+            </section>
+            <section><h2>Интернет-каналы</h2>
+              <label class="field mode-field"><span>Режим каналов</span><select id="scheduler"></select><small id="mode-help"></small></label>
+              <p class="hint">Добавьте интерфейс каждого провайдера, который должен участвовать в соединении.</p>
+              <div id="paths"></div>
+              <button id="add-path" type="button">Добавить канал</button>
+            </section>
+            <button id="save" type="submit" class="primary">Сохранить параметры</button>
+          </fieldset>
+        </form>
+      </article>
+    </main>
+  </div>
+</body>
+</html>

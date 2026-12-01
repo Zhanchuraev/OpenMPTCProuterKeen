@@ -1,0 +1,27 @@
+name: Panel and packaging
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  panel:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: stable
+          cache: false
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - name: Check installer and build tools
+        run: |
+          for f in install.sh packaging/*.sh; do dash -n "$f"; done
+          python3 -m py_compile packaging/build-release.py
+      - name: Build both router tools
+        env:
+          GOOS: linux
+          GOARCH: arm64
+          CGO_ENABLED: '0'
+        run: |
+          go build -buildvcs=false -trimpath -o "$RUNNER_TEMP/omrkeen" ./cmd/omrkeen
+          go build -buildvcs=false -trimpath -o "$RUNNER_TEMP/omrkeen-socks" ./cmd/omrkeen-socks

@@ -6,4 +6,6 @@
 *.exe
 *.test
 /local/
+__pycache__/
+/dist-engine/
 
