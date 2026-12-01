@@ -1,0 +1,28 @@
+--- a/src/platform/linux/tun.c
++++ b/src/platform/linux/tun.c
+@@ -102,7 +102,8 @@
+     }
+ 
+     memset(ifr, 0, sizeof(*ifr));
+-    ifr->ifr_flags = IFF_TUN | IFF_NO_PI | (vnet ? IFF_VNET_HDR : 0);
++    /* OpenMPTCProuterKeen creates its own device, including during reconnect. */
++    ifr->ifr_flags = IFF_TUN | IFF_TUN_EXCL | IFF_NO_PI | (vnet ? IFF_VNET_HDR : 0);
+     if (name_buf[0]) strncpy(ifr->ifr_name, name_buf, IFNAMSIZ - 1);
+ 
+     if (ioctl(fd, TUNSETIFF, ifr) < 0) {
+@@ -456,14 +457,7 @@
+         return -1;
+     }
+ 
+-    /*
+-     * First, try to enable IPv6 globally and on this interface via procfs.
+-     * These writes may fail if the procfs entries don't exist yet — that's OK,
+-     * the netlink call below will create inet6_dev as a side effect.
+-     */
+-    tun_write_proc("/proc/sys/net/ipv6/conf/all/disable_ipv6", "0");
+-    tun_write_proc("/proc/sys/net/ipv6/conf/default/disable_ipv6", "0");
+-
++    /* KeeneticOS owns the host IPv6 policy. Enable IPv6 only on our TUN. */
+     char path[128];
+     snprintf(path, sizeof(path), "/proc/sys/net/ipv6/conf/%s/disable_ipv6", tun->name);
+     tun_write_proc(path, "0");

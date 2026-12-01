@@ -42,6 +42,8 @@ for id in 1 2 3; do
     ip -n "$client" route add 203.0.113.9/32 via "10.80.$id.1" dev "wan$id" metric "$id"
 done
 ip -n "$server" address add 203.0.113.9/32 dev lo
+# Simulate a router administrator who disables IPv6 by default on new interfaces.
+ip netns exec "$client" sysctl -qw net.ipv6.conf.default.disable_ipv6=1
 
 cd "$scratch"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
@@ -55,7 +57,7 @@ openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 1 
     -extfile leaf.ext -out leaf.pem >/dev/null 2>&1
 psk=$("$engine" --genkey)
 cat >server.json <<JSON
-{"mode":"server","listen":"203.0.113.9:4433","tun_name":"omrtest0","subnet":"10.90.0.0/24","cert_file":"$scratch/leaf.pem","key_file":"$scratch/leaf.key","auth_key":"$psk","control_listen":"127.0.0.1:9090"}
+{"mode":"server","listen":"203.0.113.9:4433","tun_name":"omrtest0","subnet":"10.90.0.0/24","subnet6":"fd00:ab::/112","cert_file":"$scratch/leaf.pem","key_file":"$scratch/leaf.key","auth_key":"$psk","control_listen":"127.0.0.1:9090"}
 JSON
 cat >client.json <<JSON
 {"mode":"client","server_addr":"203.0.113.9:4433","tls_server_name":"vps.example.test","auth_key":"$psk","tun_name":"omrtest0","paths":["wan1","wan2","wan3"],"manage_routes":false,"kill_switch":false,"scheduler":"wlb"}
@@ -90,6 +92,8 @@ else:
 PYTHON
 }
 wait_paths 3
+test "$(ip netns exec "$client" sysctl -n net.ipv6.conf.default.disable_ipv6)" = 1
+ip -n "$client" -6 address show dev omrtest0 | grep -q 'inet6 fd00:ab::'
 if [[ -n $(ip -n "$client" route show default) ]]; then
     echo "Unexpected default route created by the engine" >&2
     exit 1
