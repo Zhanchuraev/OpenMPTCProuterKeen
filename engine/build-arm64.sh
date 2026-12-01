@@ -94,10 +94,17 @@ for project in mqvpn libevent; do
         done)
 done
 install -Dm644 "$src/NOTICE" "$out/NOTICE"
-# License texts for the static musl and GCC runtimes. The SDK's
-# share/buildroot/legal-info directory, if present, contains extra notices.
-curl -fsSL --retry 3 'https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v1.2.5' -o "$out/licenses/musl-COPYRIGHT"
+# The TUN implementation includes portions derived from wireguard-go. Their
+# attribution appears in the source header rather than a separate license.
+sed -n '1,/^#include/{ /^#include/!p; }' "$src/src/platform/linux/tun_offload.c" > "$out/licenses/tun-offload-NOTICE"
+curl -fsSL --retry 3 'https://raw.githubusercontent.com/ifduyue/musl/v1.2.5/COPYRIGHT' -o "$out/licenses/musl-COPYRIGHT"
 for name in COPYING3 COPYING.RUNTIME; do
-    curl -fsSL --retry 3 "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-13.4.0/$name" -o "$out/licenses/gcc-$name"
+    curl -fsSL --retry 3 "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-14.3.0/$name" -o "$out/licenses/gcc-$name"
 done
+(cd "$out/licenses" && sha256sum -c <<'RUNTIME_LICENSES'
+f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af  musl-COPYRIGHT
+8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903  gcc-COPYING3
+9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74  gcc-COPYING.RUNTIME
+RUNTIME_LICENSES
+)
 (cd "$out" && sha256sum mqvpn > SHA256SUMS)
