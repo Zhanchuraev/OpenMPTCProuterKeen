@@ -113,6 +113,9 @@ func TestTelemetry(t *testing.T) {
 
 func TestAuthenticationAndOrigin(t *testing.T) {
 	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	a, err := newAuth(dir)
 	if err != nil {
 		t.Fatal(err)
