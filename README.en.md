@@ -1,6 +1,6 @@
 # OpenMPTCProuterKeen
 
-[Русский](README.md) · [Panel user guide](docs/PANEL.en.md) · [Releases](https://github.com/Zhanchuraev/OpenMPTCProuterKeen/releases)
+[Русский](README.md) · [Panel user guide](docs/PANEL.en.md) · [Shared VPS deployment](server/README.en.md) · [Releases](https://github.com/Zhanchuraev/OpenMPTCProuterKeen/releases)
 
 **Combine Keenetic and Netcraze internet uplinks through your own VPS.** The panel shows which paths are working, how many bytes each one has carried and the round-trip time to the server. You can use wired broadband, a cellular modem and a Wireless ISP connection to another Wi-Fi network.
 
@@ -9,6 +9,8 @@ OpenMPTCProuterKeen runs in Entware on ARM64. The Go management panel controls a
 ![System monitor in the light theme, showing three uplinks with demo data](docs/images/monitor-en.png)
 
 ## Features
+
+Hardware testing on a Netcraze Ultra NC-1812 with Linux 4.9 and ARM64 Entware covered wired broadband, a cellular modem and 5 GHz Wireless ISP. A 6 MiB file matched its SHA-256 on each uplink individually and with all three combined. Short HTTPS requests continued to use the same VPS when any two paths were blocked. Throughput depends on latency, loss and load. [Three-link CI test](https://github.com/Zhanchuraev/OpenMPTCProuterKeen/actions/workflows/engine.yml)
 
 - One VPS profile, one to eight network interfaces, and editable ISP names.
 - Load balancing, UDP flow pinning, and lowest-latency path selection. Hybrid TCP and failover between available paths are supported.
