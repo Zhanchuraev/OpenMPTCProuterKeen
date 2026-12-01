@@ -28,6 +28,7 @@ fetch_commit https://github.com/mp0rta/mqvpn.git a37fbac0eee79bda504b0eb9d1032ca
 git -C mqvpn submodule update --init --recursive --depth 1
 git -C mqvpn apply "$engine_src/keenetic-tun.patch"
 git -C mqvpn apply "$engine_src/keenetic-source-ip.patch"
+git -C mqvpn apply "$engine_src/keenetic-offline-wan.patch"
 fetch_commit https://github.com/libevent/libevent.git 5df3037d10556bfcb675bc73e516978b75fc7bc7 libevent
 
 sdk=aarch64--musl--stable-2025.08-1
@@ -100,6 +101,7 @@ install -Dm644 "$src/NOTICE" "$out/NOTICE"
 printf '\nOpenMPTCProuterKeen modifies TUN creation, IPv6 setup, and IPv4 source selection on multi-WAN paths.\n' >> "$out/NOTICE"
 install -Dm644 "$engine_src/keenetic-tun.patch" "$out/keenetic-tun.patch"
 install -Dm644 "$engine_src/keenetic-source-ip.patch" "$out/keenetic-source-ip.patch"
+install -Dm644 "$engine_src/keenetic-offline-wan.patch" "$out/keenetic-offline-wan.patch"
 # The TUN implementation includes portions derived from wireguard-go. Their
 # attribution appears in the source header rather than a separate license.
 sed -n '1,/^#include/{ /^#include/!p; }' "$src/src/platform/linux/tun_offload.c" > "$out/licenses/tun-offload-NOTICE"

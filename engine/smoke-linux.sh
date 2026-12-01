@@ -30,18 +30,26 @@ for ns in "$client" "$server"; do
     ip -n "$ns" link set lo up
     ip netns exec "$ns" sysctl -qw net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.default.rp_filter=0
 done
+provider_routes() {
+    local id=$1
+    ip -n "$client" route replace "10.80.$id.0/29" dev "wan$id" table "$((100 + id))"
+    ip -n "$client" route replace 203.0.113.9/32 via "10.80.$id.1" dev "wan$id" table "$((100 + id))"
+}
 for id in 1 2 3; do
     ip -n "$client" link add "wan$id" type veth peer name "isp$id" netns "$server"
     ip -n "$client" address add "10.80.$id.2/29" dev "wan$id"
     ip -n "$server" address add "10.80.$id.1/29" dev "isp$id"
     ip -n "$client" link set "wan$id" up
     ip -n "$server" link set "isp$id" up
-    ip -n "$client" route add "10.80.$id.0/29" dev "wan$id" table "$((100 + id))"
-    ip -n "$client" route add 203.0.113.9/32 via "10.80.$id.1" dev "wan$id" table "$((100 + id))"
+    provider_routes "$id"
     ip -n "$client" rule add pref "$((100 + id))" from "10.80.$id.0/29" table "$((100 + id))"
 done
 ip -n "$client" route add 203.0.113.9/32 via 10.80.1.1 dev wan1
 ip -n "$server" address add 203.0.113.9/32 dev lo
+# Start with the first interface absent and the second one disconnected.
+ip -n "$client" link set wan1 down
+ip -n "$client" link set wan1 name unplugged1
+ip -n "$client" link set wan2 down
 # Simulate a router administrator who disables IPv6 by default on new interfaces.
 ip netns exec "$client" sysctl -qw net.ipv6.conf.default.disable_ipv6=1
 
@@ -91,7 +99,7 @@ else:
     sys.exit(f"expected {expected} active paths, last sample {last}")
 PYTHON
 }
-wait_paths 3
+wait_paths 1
 test "$(ip netns exec "$client" sysctl -n net.ipv6.conf.default.disable_ipv6)" = 1
 ip -n "$client" -6 address show dev omrtest0 | grep -q 'inet6 fd00:ab::'
 if [[ -n $(ip -n "$client" route show default) ]]; then
@@ -108,20 +116,25 @@ transfer() {
     cmp copy www/data
 }
 transfer
+ip -n "$client" link set unplugged1 name wan1
+for id in 1 2; do
+    ip -n "$client" link set "wan$id" up
+    provider_routes "$id"
+done
+wait_paths 3
+transfer
 ip -n "$client" link set wan1 down
 wait_paths 2
 transfer
 ip -n "$client" link set wan1 up
 # Model the ISP installing its routes again after the link returns.
-ip -n "$client" route replace 10.80.1.0/29 dev wan1 table 101
-ip -n "$client" route replace 203.0.113.9/32 via 10.80.1.1 dev wan1 table 101
+provider_routes 1
 wait_paths 3
 transfer
 # Simulate a DHCP address change without loss of carrier.
 ip -n "$client" addr del 10.80.2.2/29 dev wan2
 ip -n "$client" addr add 10.80.2.3/29 dev wan2
-ip -n "$client" route replace 10.80.2.0/29 dev wan2 table 102
-ip -n "$client" route replace 203.0.113.9/32 via 10.80.2.1 dev wan2 table 102
+provider_routes 2
 for ((i = 0; i < 30; i++)); do
     if ip netns exec "$client" ss -uan | grep -q '10.80.2.3.*:'; then break; fi
     sleep 1

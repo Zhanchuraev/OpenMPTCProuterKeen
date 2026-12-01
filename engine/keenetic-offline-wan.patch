@@ -1,0 +1,60 @@
+--- a/src/platform/posix/netmon_common.c
++++ b/src/platform/posix/netmon_common.c
+@@ -305,9 +305,25 @@
+         if (!s) {
+             LOG_ERR("path_mgr: max paths (%d) reached", MQVPN_MAX_PATHS);
+         } else {
++#ifdef __linux__
++            /* An unplugged modem or Wi-Fi WAN may appear after Entware starts.
++             * Keep the named slot for netlink/recovery and use the live WANs now. */
++            if (n_ifaces > 1 && (!netmon_iface_is_up_and_running(iface) ||
++                netmon_iface_has_usable_ip(iface, p->server_addr.ss_family) == 0)) {
++                LOG_WRN("path_mgr: waiting for WAN %s", iface);
++                continue;
++            }
++#endif
+             int step = 0;
+             s->fd = path_socket_open(p, p->server_addr.ss_family, iface, &step);
+             if (s->fd < 0) {
++#ifdef __linux__
++                if (n_ifaces > 1 && step == PLATFORM_PATH_STEP_BIND &&
++                    (errno == ENODEV || errno == ENXIO || errno == EADDRNOTAVAIL)) {
++                    LOG_WRN("path_mgr: WAN %s disappeared during startup", iface);
++                    continue;
++                }
++#endif
+                 if (step == PLATFORM_PATH_STEP_DONTFRAG)
+                     LOG_ERR("path_mgr: cannot set DF, which PMTUD needs: %s",
+                             strerror(errno));
+--- a/src/platform/linux/platform_linux.c
++++ b/src/platform/linux/platform_linux.c
+@@ -569,11 +569,17 @@
+     if (platform_paths_open(&ctx, cfg->n_paths, cfg->path_ifaces) < 0) goto cleanup;
+ 
+     /* Register paths with library and create socket events */
++    int registered_paths = 0;
+     for (int i = 0; i < ctx.n_paths; i++) {
+         platform_path_t *s = &ctx.paths[i];
++        if (s->fd < 0) continue; /* deferred WAN, recovered by netlink */
+ 
+         if (s->iface[0]) {
+             if (linux_pin_socket_to_iface(s->fd, s->iface) < 0) {
++                if (cfg->n_paths > 1 && (errno == ENODEV || errno == ENXIO)) {
++                    platform_path_close_socket(s);
++                    continue;
++                }
+                 LOG_ERR("path[%d] iface pin failed for '%s'; --path values must "
+                         "be valid interface names (see `ip link`)",
+                         i, s->iface);
+@@ -623,6 +629,11 @@
+                     s->iface[0] ? s->iface : "(any)");
+             goto cleanup;
+         }
++        registered_paths++;
++    }
++    if (!registered_paths) {
++        LOG_ERR("No configured WAN is ready; wait for a carrier and an address");
++        goto cleanup;
+     }
+ 
+     /* Netlink path recovery accelerator (non-fatal if fails) */
