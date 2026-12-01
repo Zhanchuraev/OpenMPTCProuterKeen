@@ -32,15 +32,15 @@ for ns in "$client" "$server"; do
 done
 for id in 1 2 3; do
     ip -n "$client" link add "wan$id" type veth peer name "isp$id" netns "$server"
-    ip -n "$client" address add "10.80.$id.2/30" dev "wan$id"
-    ip -n "$server" address add "10.80.$id.1/30" dev "isp$id"
+    ip -n "$client" address add "10.80.$id.2/29" dev "wan$id"
+    ip -n "$server" address add "10.80.$id.1/29" dev "isp$id"
     ip -n "$client" link set "wan$id" up
     ip -n "$server" link set "isp$id" up
-    ip -n "$client" route add "10.80.$id.0/30" dev "wan$id" table "$((100 + id))"
+    ip -n "$client" route add "10.80.$id.0/29" dev "wan$id" table "$((100 + id))"
     ip -n "$client" route add 203.0.113.9/32 via "10.80.$id.1" dev "wan$id" table "$((100 + id))"
-    ip -n "$client" rule add pref "$((100 + id))" oif "wan$id" table "$((100 + id))"
-    ip -n "$client" route add 203.0.113.9/32 via "10.80.$id.1" dev "wan$id" metric "$id"
+    ip -n "$client" rule add pref "$((100 + id))" from "10.80.$id.0/29" table "$((100 + id))"
 done
+ip -n "$client" route add 203.0.113.9/32 via 10.80.1.1 dev wan1
 ip -n "$server" address add 203.0.113.9/32 dev lo
 # Simulate a router administrator who disables IPv6 by default on new interfaces.
 ip netns exec "$client" sysctl -qw net.ipv6.conf.default.disable_ipv6=1
@@ -112,6 +112,21 @@ ip -n "$client" link set wan1 down
 wait_paths 2
 transfer
 ip -n "$client" link set wan1 up
+# Model the ISP installing its routes again after the link returns.
+ip -n "$client" route replace 10.80.1.0/29 dev wan1 table 101
+ip -n "$client" route replace 203.0.113.9/32 via 10.80.1.1 dev wan1 table 101
 wait_paths 3
 transfer
-echo 'Three-path transfer, loss of one WAN, and recovery passed.'
+# Simulate a DHCP address change without loss of carrier.
+ip -n "$client" addr del 10.80.2.2/29 dev wan2
+ip -n "$client" addr add 10.80.2.3/29 dev wan2
+ip -n "$client" route replace 10.80.2.0/29 dev wan2 table 102
+ip -n "$client" route replace 203.0.113.9/32 via 10.80.2.1 dev wan2 table 102
+for ((i = 0; i < 30; i++)); do
+    if ip netns exec "$client" ss -uan | grep -q '10.80.2.3.*:'; then break; fi
+    sleep 1
+done
+ip netns exec "$client" ss -uan | grep -q '10.80.2.3.*:'
+wait_paths 3
+transfer
+echo 'Three-path transfer, loss of one WAN, recovery, and DHCP renewal passed.'
