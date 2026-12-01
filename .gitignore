@@ -1,0 +1,9 @@
+/dist/
+/.cache/
+*.pem
+*.key
+*.tar.gz
+*.exe
+*.test
+/local/
+

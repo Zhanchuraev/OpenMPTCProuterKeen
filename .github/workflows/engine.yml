@@ -1,0 +1,28 @@
+name: Build ARM64 engine
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'engine/**'
+      - '.github/workflows/engine.yml'
+permissions:
+  contents: read
+jobs:
+  linux-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install build tools
+        run: |
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends ninja-build cmake qemu-user
+      - name: Build and verify static binary
+        run: bash engine/build-arm64.sh "$RUNNER_TEMP/engine"
+      - name: Archive binary and notices
+        run: tar -C "$RUNNER_TEMP/engine" -czf "$RUNNER_TEMP/mqvpn-linux-arm64.tar.gz" .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mqvpn-linux-arm64
+          path: ${{ runner.temp }}/mqvpn-linux-arm64.tar.gz
+          if-no-files-found: error
